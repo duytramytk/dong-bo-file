@@ -144,7 +144,11 @@ pub fn all_scan_entries(conn: &Connection, scan_id: &str) -> Result<Vec<ScanEntr
     let rows = stmt.query_map([scan_id], |row| {
         let side_str: String = row.get(0)?;
         Ok(ScanEntry {
-            side: if side_str == "B" { ScanSide::B } else { ScanSide::A },
+            side: if side_str == "B" {
+                ScanSide::B
+            } else {
+                ScanSide::A
+            },
             relative_path: row.get(1)?,
             comparison_key: row.get(2)?,
             absolute_path: row.get(3)?,
@@ -190,7 +194,11 @@ pub fn list_scan_entries(
     let rows = stmt.query_map(rusqlite::params_from_iter(params), |row| {
         let side_str: String = row.get(0)?;
         Ok(ScanEntry {
-            side: if side_str == "B" { ScanSide::B } else { ScanSide::A },
+            side: if side_str == "B" {
+                ScanSide::B
+            } else {
+                ScanSide::A
+            },
             relative_path: row.get(1)?,
             comparison_key: row.get(2)?,
             absolute_path: row.get(3)?,

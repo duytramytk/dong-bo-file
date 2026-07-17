@@ -15,8 +15,8 @@ use std::path::Path;
 pub fn move_to_recycle_bin(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::{
-        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
-        FO_DELETE, SHFILEOPSTRUCTW,
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE,
+        SHFILEOPSTRUCTW,
     };
 
     if !path.exists() {
@@ -29,8 +29,7 @@ pub fn move_to_recycle_bin(path: &Path) -> Result<(), String> {
     from.push(0);
 
     // FOF flags là u16 trong struct; ép kiểu cho khớp.
-    let flags: u16 =
-        (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI) as u16;
+    let flags: u16 = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI) as u16;
 
     let mut op = SHFILEOPSTRUCTW {
         hwnd: 0,

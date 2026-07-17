@@ -58,7 +58,10 @@ mod tests {
         let conn = mem();
         assert_eq!(get(&conn, "run_on_startup").unwrap(), None);
         set(&conn, "run_on_startup", "true").unwrap();
-        assert_eq!(get(&conn, "run_on_startup").unwrap().as_deref(), Some("true"));
+        assert_eq!(
+            get(&conn, "run_on_startup").unwrap().as_deref(),
+            Some("true")
+        );
     }
 
     #[test]

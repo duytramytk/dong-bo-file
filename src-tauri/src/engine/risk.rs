@@ -148,7 +148,9 @@ mod tests {
 
     #[test]
     fn warns_on_mass_delete_count() {
-        let items: Vec<PlanItem> = (0..101).map(|_| item(ActionKind::DeleteFromB, None)).collect();
+        let items: Vec<PlanItem> = (0..101)
+            .map(|_| item(ActionKind::DeleteFromB, None))
+            .collect();
         let a = assess_plan_risk(&items, 10_000, RiskThresholds::default());
         assert_eq!(a.delete_count, 101);
         assert!(a.warnings.iter().any(|w| w.code == "delete_count"));
@@ -157,7 +159,9 @@ mod tests {
     #[test]
     fn warns_on_delete_ratio() {
         // 6 xóa trên tổng 100 mục = 6% > 5%.
-        let items: Vec<PlanItem> = (0..6).map(|_| item(ActionKind::DeleteFromA, None)).collect();
+        let items: Vec<PlanItem> = (0..6)
+            .map(|_| item(ActionKind::DeleteFromA, None))
+            .collect();
         let a = assess_plan_risk(&items, 100, RiskThresholds::default());
         assert!(a.warnings.iter().any(|w| w.code == "delete_ratio"));
     }
@@ -174,14 +178,19 @@ mod tests {
     #[test]
     fn warns_on_change_ratio() {
         // 60 thay đổi trên 100 mục = 60% > 50%.
-        let items: Vec<PlanItem> = (0..60).map(|_| item(ActionKind::CopyAToB, Some(1))).collect();
+        let items: Vec<PlanItem> = (0..60)
+            .map(|_| item(ActionKind::CopyAToB, Some(1)))
+            .collect();
         let a = assess_plan_risk(&items, 100, RiskThresholds::default());
         assert!(a.warnings.iter().any(|w| w.code == "change_ratio"));
     }
 
     #[test]
     fn skip_actions_not_counted_as_change() {
-        let items = vec![item(ActionKind::Skip, None), item(ActionKind::Conflict, None)];
+        let items = vec![
+            item(ActionKind::Skip, None),
+            item(ActionKind::Conflict, None),
+        ];
         let a = assess_plan_risk(&items, 100, RiskThresholds::default());
         assert_eq!(a.change_count, 0);
         assert!(!a.requires_confirmation());

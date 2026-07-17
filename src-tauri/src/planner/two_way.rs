@@ -24,7 +24,10 @@ pub enum SideChange {
 
 impl SideChange {
     fn present(self) -> bool {
-        matches!(self, SideChange::Unchanged | SideChange::Changed | SideChange::Created)
+        matches!(
+            self,
+            SideChange::Unchanged | SideChange::Changed | SideChange::Created
+        )
     }
     /// Có thay đổi thực sự về nội dung so với baseline (mới hoặc sửa).
     fn modified(self) -> bool {
@@ -117,7 +120,10 @@ mod tests {
 
     #[test]
     fn no_change_skips() {
-        assert_eq!(decide_two_way(Unchanged, Unchanged, true), TwoWayAction::Skip("two_way_no_change"));
+        assert_eq!(
+            decide_two_way(Unchanged, Unchanged, true),
+            TwoWayAction::Skip("two_way_no_change")
+        );
     }
 
     #[test]

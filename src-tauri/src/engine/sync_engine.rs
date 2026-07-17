@@ -216,7 +216,12 @@ fn stream_copy(source: &Path, temp: &Path, cancel: &AtomicBool) -> Result<u64, A
 }
 
 /// Xác minh sau copy (01-Product-Requirements §5.4).
-fn verify_copy(source: &Path, temp: &Path, verify: VerifyPolicy, cancel: &AtomicBool) -> Result<(), AppError> {
+fn verify_copy(
+    source: &Path,
+    temp: &Path,
+    verify: VerifyPolicy,
+    cancel: &AtomicBool,
+) -> Result<(), AppError> {
     match verify {
         VerifyPolicy::None => Ok(()),
         VerifyPolicy::Size => {
@@ -262,10 +267,10 @@ fn safe_copy(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".into());
-    let temp = dest
-        .parent()
-        .unwrap()
-        .join(format!(".{file_name}.foldersync.{}.tmp", uuid::Uuid::new_v4()));
+    let temp = dest.parent().unwrap().join(format!(
+        ".{file_name}.foldersync.{}.tmp",
+        uuid::Uuid::new_v4()
+    ));
 
     // Persist temp trước khi copy để crash giữa chừng vẫn dọn được temp mồ côi.
     on(SafePoint::TempCreated { dest, temp: &temp });
@@ -325,7 +330,10 @@ fn safe_copy_write(
             let backup = bd.join(format!("{file_name}.{}", uuid::Uuid::new_v4()));
             std::fs::rename(dest, &backup)?;
             *backup_made = Some(backup.clone());
-            on(SafePoint::BackupCreated { dest, backup: &backup });
+            on(SafePoint::BackupCreated {
+                dest,
+                backup: &backup,
+            });
             backup_path = Some(backup.to_string_lossy().into_owned());
         }
     }
@@ -340,16 +348,19 @@ fn safe_copy_write(
 }
 
 /// Xóa an toàn: chuyển file vào thư mục backup nội bộ thay vì xóa trực tiếp (07 §3, §10).
-fn safe_delete(dest: &Path, backup_dir: Option<&Path>, on: SafeSink) -> Result<ExecResult, AppError> {
+fn safe_delete(
+    dest: &Path,
+    backup_dir: Option<&Path>,
+    on: SafeSink,
+) -> Result<ExecResult, AppError> {
     if !dest.exists() {
         return Ok(ExecResult::noop());
     }
     // An toàn dữ liệu (07-Safety §2): không bao giờ xóa cứng. Mọi thao tác xóa
     // phải chuyển file sang backup nội bộ để còn rollback được. Thiếu backup_dir
     // là lỗi lập trình — thà báo lỗi còn hơn hủy dữ liệu không thể khôi phục.
-    let bd = backup_dir.ok_or_else(|| {
-        AppError::Internal("từ chối xóa cứng: thiếu thư mục backup".into())
-    })?;
+    let bd = backup_dir
+        .ok_or_else(|| AppError::Internal("từ chối xóa cứng: thiếu thư mục backup".into()))?;
     std::fs::create_dir_all(bd)?;
     let name = dest
         .file_name()
@@ -357,7 +368,10 @@ fn safe_delete(dest: &Path, backup_dir: Option<&Path>, on: SafeSink) -> Result<E
         .unwrap_or_else(|| "file".into());
     let backup = bd.join(format!("{name}.{}", uuid::Uuid::new_v4()));
     std::fs::rename(dest, &backup)?;
-    on(SafePoint::BackupCreated { dest, backup: &backup });
+    on(SafePoint::BackupCreated {
+        dest,
+        backup: &backup,
+    });
     let backup_path = Some(backup.to_string_lossy().into_owned());
     Ok(ExecResult {
         bytes: 0,
@@ -547,7 +561,10 @@ pub(crate) fn execute_action(
 ) -> Result<ExecResult, AppError> {
     match item.action {
         ActionKind::Skip => return Ok(ExecResult::noop()),
-        ActionKind::Conflict | ActionKind::RenameInA | ActionKind::RenameInB | ActionKind::Error => {
+        ActionKind::Conflict
+        | ActionKind::RenameInA
+        | ActionKind::RenameInB
+        | ActionKind::Error => {
             return Err(AppError::Internal(format!(
                 "action '{}' chưa hỗ trợ — hãy giải quyết conflict trên plan trước",
                 item.action.as_db()
@@ -560,7 +577,9 @@ pub(crate) fn execute_action(
     }
 
     let src_root = item.source_side.map(|s| root_for(s, folder_a, folder_b));
-    let dst_root = item.destination_side.map(|s| root_for(s, folder_a, folder_b));
+    let dst_root = item
+        .destination_side
+        .map(|s| root_for(s, folder_a, folder_b));
     let src = src_root.map(|r: &Path| r.join(&item.relative_path));
     let dst = dst_root.map(|r: &Path| r.join(&item.relative_path));
 
@@ -622,10 +641,9 @@ pub fn conflict_alt_relative_path(relative_path: &str, from_side: &str, stamp: &
         None => format!("{stem}.conflict-from-{from_side}.{stamp}"),
     };
     match p.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent
-            .join(file)
-            .to_string_lossy()
-            .replace('\\', "/"),
+        Some(parent) if !parent.as_os_str().is_empty() => {
+            parent.join(file).to_string_lossy().replace('\\', "/")
+        }
         _ => file,
     }
 }
@@ -807,9 +825,8 @@ pub fn run_sync(
                 }
             };
 
-            let exec = with_retry(|| {
-                execute_action(item, folder_a, folder_b, verify, &cancel, &mut sink)
-            });
+            let exec =
+                with_retry(|| execute_action(item, folder_a, folder_b, verify, &cancel, &mut sink));
 
             match exec {
                 Ok(r) => {
@@ -973,10 +990,7 @@ pub fn run_sync(
 }
 
 /// Tạo session và sinh session_id (dùng trong command trước khi spawn).
-pub fn begin_session(
-    profile_id: &str,
-    plan_id: &str,
-) -> Result<SyncStartResult, AppError> {
+pub fn begin_session(profile_id: &str, plan_id: &str) -> Result<SyncStartResult, AppError> {
     let session_id = EntityId::new();
     let conn = open_database(&default_db_path())?;
     create_session(
@@ -994,7 +1008,13 @@ pub fn begin_session(
 /// Lấy báo cáo phiên (session + actions) để UI hiển thị.
 pub fn session_report(
     session_id: &str,
-) -> Result<(crate::engine::types::SyncSessionRow, Vec<crate::engine::types::SyncActionRow>), AppError> {
+) -> Result<
+    (
+        crate::engine::types::SyncSessionRow,
+        Vec<crate::engine::types::SyncActionRow>,
+    ),
+    AppError,
+> {
     let conn = open_database(&default_db_path())?;
     let row = get_session(&conn, &EntityId::from_string(session_id))?;
     let actions = list_actions(&conn, session_id)?;
@@ -1376,8 +1396,18 @@ mod tests {
         fs::write(full_dir.join("x.txt"), b"x").unwrap();
 
         let c = run(vec![
-            action(0, "committed", None, Some(empty_dir.to_string_lossy().into_owned())),
-            action(1, "committed", None, Some(full_dir.to_string_lossy().into_owned())),
+            action(
+                0,
+                "committed",
+                None,
+                Some(empty_dir.to_string_lossy().into_owned()),
+            ),
+            action(
+                1,
+                "committed",
+                None,
+                Some(full_dir.to_string_lossy().into_owned()),
+            ),
         ]);
 
         assert_eq!(c.removed, 1, "chỉ xóa thư mục rỗng");
@@ -1397,13 +1427,26 @@ mod tests {
         fs::write(&file, b"data").unwrap();
 
         let c = run(vec![
-            action(0, "committed", None, Some(dir.to_string_lossy().into_owned())),
-            action(1, "committed", None, Some(file.to_string_lossy().into_owned())),
+            action(
+                0,
+                "committed",
+                None,
+                Some(dir.to_string_lossy().into_owned()),
+            ),
+            action(
+                1,
+                "committed",
+                None,
+                Some(file.to_string_lossy().into_owned()),
+            ),
         ]);
 
         assert_eq!(c.removed, 2);
         assert!(!file.exists());
-        assert!(!dir.exists(), "dir phải bị xóa sau khi file bên trong bị xóa");
+        assert!(
+            !dir.exists(),
+            "dir phải bị xóa sau khi file bên trong bị xóa"
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1418,8 +1461,18 @@ mod tests {
         let cancel = AtomicBool::new(true); // hủy ngay
         let c = rollback_actions(
             vec![
-                action(0, "committed", None, Some(f1.to_string_lossy().into_owned())),
-                action(1, "committed", None, Some(f2.to_string_lossy().into_owned())),
+                action(
+                    0,
+                    "committed",
+                    None,
+                    Some(f1.to_string_lossy().into_owned()),
+                ),
+                action(
+                    1,
+                    "committed",
+                    None,
+                    Some(f2.to_string_lossy().into_owned()),
+                ),
             ],
             &cancel,
             |_| {},
@@ -1427,7 +1480,10 @@ mod tests {
 
         assert!(c.cancelled);
         assert_eq!(c.processed, 0);
-        assert!(f1.exists() && f2.exists(), "hủy trước khi xử lý → không đụng file");
+        assert!(
+            f1.exists() && f2.exists(),
+            "hủy trước khi xử lý → không đụng file"
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1461,10 +1517,20 @@ mod tests {
 
         let cancel = AtomicBool::new(false);
         let mut noop = |_p: SafePoint| {};
-        let r =
-            safe_copy(&src, &dest, VerifyPolicy::Size, &cancel, Some(&backup_dir), &mut noop).unwrap();
+        let r = safe_copy(
+            &src,
+            &dest,
+            VerifyPolicy::Size,
+            &cancel,
+            Some(&backup_dir),
+            &mut noop,
+        )
+        .unwrap();
 
-        assert_eq!(r.destination_path.as_deref(), Some(dest.to_string_lossy().as_ref()));
+        assert_eq!(
+            r.destination_path.as_deref(),
+            Some(dest.to_string_lossy().as_ref())
+        );
         assert!(r.backup_path.is_some(), "replace phải tạo backup");
         assert_eq!(fs::read(&dest).unwrap(), b"payload");
         fs::remove_dir_all(&root).unwrap();
@@ -1481,9 +1547,16 @@ mod tests {
         let r = safe_delete(&dest, Some(&backup_dir), &mut noop).unwrap();
 
         assert!(!dest.exists(), "đích phải được dời đi");
-        assert!(r.backup_path.is_some(), "xóa phải để lại backup rollback được");
+        assert!(
+            r.backup_path.is_some(),
+            "xóa phải để lại backup rollback được"
+        );
         let bak = std::path::PathBuf::from(r.backup_path.unwrap());
-        assert_eq!(fs::read(&bak).unwrap(), b"important", "backup giữ nguyên dữ liệu");
+        assert_eq!(
+            fs::read(&bak).unwrap(),
+            b"important",
+            "backup giữ nguyên dữ liệu"
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1526,8 +1599,15 @@ mod tests {
                     order.push("backup");
                 }
             };
-            safe_copy(&src, &dest, VerifyPolicy::Size, &cancel, Some(&backup_dir), &mut sink)
-                .unwrap();
+            safe_copy(
+                &src,
+                &dest,
+                VerifyPolicy::Size,
+                &cancel,
+                Some(&backup_dir),
+                &mut sink,
+            )
+            .unwrap();
         }
         assert!(temp_seen && backup_seen);
         assert_eq!(order, vec!["temp", "backup"], "temp phải trước backup");
@@ -1638,7 +1718,12 @@ mod tests {
                 Some(temp.to_string_lossy().into_owned()),
                 None,
             ),
-            recon_action("failed", Some(dest.to_string_lossy().into_owned()), None, None),
+            recon_action(
+                "failed",
+                Some(dest.to_string_lossy().into_owned()),
+                None,
+                None,
+            ),
         ]);
         assert_eq!(rep.temp_cleaned, 0);
         assert_eq!(rep.restored, 0);
@@ -1659,7 +1744,7 @@ mod tests {
     fn prune_removes_only_expired_backups() {
         let now = 100 * 24 * 60 * 60 * 1000; // ngày 100
         let files = vec![
-            bf("old", 10, 0),         // quá 14 ngày → xóa
+            bf("old", 10, 0),          // quá 14 ngày → xóa
             bf("recent", 10, now - 1), // mới → giữ
         ];
         let prune = select_backups_to_prune(&files, now, BACKUP_MAX_AGE_MS, BACKUP_MAX_TOTAL_BYTES);

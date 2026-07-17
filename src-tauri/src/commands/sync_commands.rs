@@ -4,9 +4,7 @@ use crate::database::sync_repository::get_session;
 use crate::domain::error::AppError;
 use crate::domain::ids::EntityId;
 use crate::engine::sync_engine::{begin_session, run_sync, session_report};
-use crate::engine::types::{
-    RecoverySessionInfo, SyncActionRow, SyncSessionRow, SyncStartResult,
-};
+use crate::engine::types::{RecoverySessionInfo, SyncActionRow, SyncSessionRow, SyncStartResult};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -28,9 +26,7 @@ fn check_free_space(folder: &str, needed: u64) -> Result<(), AppError> {
 }
 
 /// Từ chối chạy nếu plan còn mục đã chọn mà engine chưa hỗ trợ (conflict/keep_both/rename).
-fn reject_unsupported_selected(
-    items: &[crate::planner::types::PlanItem],
-) -> Result<(), AppError> {
+fn reject_unsupported_selected(items: &[crate::planner::types::PlanItem]) -> Result<(), AppError> {
     let bad: Vec<&str> = items
         .iter()
         .filter(|i| i.action.is_unsupported_execution())
@@ -136,12 +132,11 @@ pub async fn sync_retry_failed(
             ));
         }
         let profile = get_profile(&conn, &EntityId::from_string(&old.profile_id))?;
-        let items: Vec<_> = crate::database::sync_repository::load_selected_plan_items(
-            &conn, &old.plan_id,
-        )?
-        .into_iter()
-        .filter(|i| id_set.contains(&i.id))
-        .collect();
+        let items: Vec<_> =
+            crate::database::sync_repository::load_selected_plan_items(&conn, &old.plan_id)?
+                .into_iter()
+                .filter(|i| id_set.contains(&i.id))
+                .collect();
         reject_unsupported_selected(&items)?;
         let (need_a, need_b) = crate::engine::sync_engine::required_bytes_by_side(&items);
         (
@@ -226,9 +221,7 @@ pub fn sync_status(
 
 /// Lấy báo cáo phiên (session + các action đã thực thi) để UI hiển thị.
 #[tauri::command]
-pub fn sync_report(
-    session_id: String,
-) -> Result<(SyncSessionRow, Vec<SyncActionRow>), AppError> {
+pub fn sync_report(session_id: String) -> Result<(SyncSessionRow, Vec<SyncActionRow>), AppError> {
     session_report(&session_id)
 }
 
@@ -253,10 +246,7 @@ pub fn recovery_pending(
 
 /// Người dùng bỏ qua một phiên gián đoạn (dữ liệu đã reconcile an toàn).
 #[tauri::command]
-pub fn recovery_dismiss(
-    state: tauri::State<AppState>,
-    session_id: String,
-) -> Result<(), AppError> {
+pub fn recovery_dismiss(state: tauri::State<AppState>, session_id: String) -> Result<(), AppError> {
     let conn = state.db.lock().unwrap();
     crate::database::sync_repository::dismiss_interrupted_session(
         &conn,

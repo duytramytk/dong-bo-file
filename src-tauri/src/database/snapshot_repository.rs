@@ -122,7 +122,14 @@ pub fn load_snapshot(
         } else {
             None
         };
-        Ok((key, SnapshotPair { relative_path, a, b }))
+        Ok((
+            key,
+            SnapshotPair {
+                relative_path,
+                a,
+                b,
+            },
+        ))
     })?;
     let mut map = HashMap::new();
     for r in rows {

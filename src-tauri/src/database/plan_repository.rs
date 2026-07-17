@@ -171,8 +171,14 @@ pub fn list_plan_items(
             comparison_key: row.get(2)?,
             action: ActionKind::from_db(&row.get::<_, String>(3)?),
             reason: row.get(4)?,
-            source_side: row.get::<_, Option<String>>(5)?.as_deref().and_then(side_from_db),
-            destination_side: row.get::<_, Option<String>>(6)?.as_deref().and_then(side_from_db),
+            source_side: row
+                .get::<_, Option<String>>(5)?
+                .as_deref()
+                .and_then(side_from_db),
+            destination_side: row
+                .get::<_, Option<String>>(6)?
+                .as_deref()
+                .and_then(side_from_db),
             source_size: row.get(7)?,
             destination_size: row.get(8)?,
             source_modified_ns: row.get(9)?,

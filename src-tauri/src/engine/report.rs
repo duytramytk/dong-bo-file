@@ -66,9 +66,7 @@ pub fn build_report(
 ) -> Result<String, serde_json::Error> {
     match format {
         ReportFormat::Csv => Ok(actions_to_csv(actions)),
-        ReportFormat::Json => {
-            serde_json::to_string_pretty(&ReportEnvelope { session, actions })
-        }
+        ReportFormat::Json => serde_json::to_string_pretty(&ReportEnvelope { session, actions }),
     }
 }
 

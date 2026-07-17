@@ -79,7 +79,10 @@ mod tests {
         let last = 1_000_000i64;
         let s = sched(true, 10, Some(last));
         assert!(!is_due(&s, last + 9 * MS_PER_MINUTE), "chưa đủ 10 phút");
-        assert!(is_due(&s, last + 10 * MS_PER_MINUTE), "đủ 10 phút thì đến hạn");
+        assert!(
+            is_due(&s, last + 10 * MS_PER_MINUTE),
+            "đủ 10 phút thì đến hạn"
+        );
     }
 
     #[test]
@@ -103,9 +106,27 @@ mod tests {
     #[test]
     fn due_profile_ids_filters() {
         let list = vec![
-            Schedule { profile_id: "a".into(), enabled: true, interval_minutes: 10, run_on_startup: false, last_run_at: None },
-            Schedule { profile_id: "b".into(), enabled: false, interval_minutes: 10, run_on_startup: false, last_run_at: None },
-            Schedule { profile_id: "c".into(), enabled: true, interval_minutes: 10, run_on_startup: false, last_run_at: Some(0) },
+            Schedule {
+                profile_id: "a".into(),
+                enabled: true,
+                interval_minutes: 10,
+                run_on_startup: false,
+                last_run_at: None,
+            },
+            Schedule {
+                profile_id: "b".into(),
+                enabled: false,
+                interval_minutes: 10,
+                run_on_startup: false,
+                last_run_at: None,
+            },
+            Schedule {
+                profile_id: "c".into(),
+                enabled: true,
+                interval_minutes: 10,
+                run_on_startup: false,
+                last_run_at: Some(0),
+            },
         ];
         let due = due_profile_ids(&list, 5 * MS_PER_MINUTE);
         assert_eq!(due, vec!["a".to_string()]);

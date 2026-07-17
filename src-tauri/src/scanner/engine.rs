@@ -187,9 +187,9 @@ mod tests {
     use super::*;
     use crate::domain::error::AppError;
     use crate::domain::exclude::ExcludeRule;
-    use std::time::Instant;
     use std::fs;
     use std::path::PathBuf;
+    use std::time::Instant;
 
     fn temp_root() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("foldersync_test_{}", uuid::Uuid::new_v4()));
@@ -208,9 +208,7 @@ mod tests {
         let scanner = Scanner::new(false, ExcludeMatcher::from_rules(&[]), cancel);
         let mut collected: Vec<ScanEntry> = Vec::new();
         let r = scanner
-            .scan_side(&root, ScanSide::A, |e, _| {
-                collected.extend_from_slice(e)
-            })
+            .scan_side(&root, ScanSide::A, |e, _| collected.extend_from_slice(e))
             .unwrap();
 
         assert_eq!(r.file_count, 2);
@@ -238,9 +236,7 @@ mod tests {
         );
         let mut collected: Vec<ScanEntry> = Vec::new();
         scanner
-            .scan_side(&root, ScanSide::A, |e, _| {
-                collected.extend_from_slice(e)
-            })
+            .scan_side(&root, ScanSide::A, |e, _| collected.extend_from_slice(e))
             .unwrap();
 
         assert!(collected
@@ -279,7 +275,10 @@ mod tests {
         let elapsed = started.elapsed();
         println!("scan 100k files in {elapsed:?}");
         assert_eq!(r.file_count, n as u64);
-        assert!(elapsed.as_secs() < 60, "quét 100k file quá chậm: {elapsed:?}");
+        assert!(
+            elapsed.as_secs() < 60,
+            "quét 100k file quá chậm: {elapsed:?}"
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 }

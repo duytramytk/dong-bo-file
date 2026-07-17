@@ -51,7 +51,10 @@ pub fn upsert(conn: &Connection, b: &DriveBinding) -> Result<(), AppError> {
 }
 
 /// Liệt kê tất cả binding của một profile.
-pub fn list_for_profile(conn: &Connection, profile_id: &str) -> Result<Vec<DriveBinding>, AppError> {
+pub fn list_for_profile(
+    conn: &Connection,
+    profile_id: &str,
+) -> Result<Vec<DriveBinding>, AppError> {
     let mut stmt = conn.prepare(
         "SELECT id, profile_id, side, volume_serial, volume_label, filesystem,
                 expected_root, last_drive_letter, auto_prompt

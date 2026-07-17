@@ -159,12 +159,7 @@ mod tests {
                 None,
             )
             .expect("decide_pair");
-            println!(
-                "  plan: {} -> {:?} ({})",
-                key,
-                d.action,
-                d.reason
-            );
+            println!("  plan: {} -> {:?} ({})", key, d.action, d.reason);
             if d.action.is_actionable() {
                 items.push(to_plan_item(
                     key,
@@ -180,8 +175,10 @@ mod tests {
         }
 
         assert!(
-            items.iter().any(|i| matches!(i.action, ActionKind::CopyAToB)
-                && normalize(&i.relative_path) == "only_a.txt"),
+            items
+                .iter()
+                .any(|i| matches!(i.action, ActionKind::CopyAToB)
+                    && normalize(&i.relative_path) == "only_a.txt"),
             "phải copy only_a.txt"
         );
         assert!(
@@ -197,15 +194,10 @@ mod tests {
         let mut bytes = 0u64;
         for item in &items {
             let mut sink = |_p: SafePoint<'_>| {};
-            let r = execute_action(
-                item,
-                &fa,
-                &fb,
-                VerifyPolicy::Size,
-                &cancel,
-                &mut sink,
-            )
-            .unwrap_or_else(|e| panic!("execute {} {:?}: {e}", item.relative_path, item.action));
+            let r = execute_action(item, &fa, &fb, VerifyPolicy::Size, &cancel, &mut sink)
+                .unwrap_or_else(|e| {
+                    panic!("execute {} {:?}: {e}", item.relative_path, item.action)
+                });
             bytes += r.bytes;
             println!(
                 "  exec: {} {:?} bytes={}",
@@ -289,8 +281,14 @@ mod tests {
         )
         .expect("keep_both");
 
-        assert_eq!(fs::read_to_string(folder_a.join("doc.txt")).unwrap(), "content-A");
-        assert_eq!(fs::read_to_string(folder_b.join("doc.txt")).unwrap(), "content-A");
+        assert_eq!(
+            fs::read_to_string(folder_a.join("doc.txt")).unwrap(),
+            "content-A"
+        );
+        assert_eq!(
+            fs::read_to_string(folder_b.join("doc.txt")).unwrap(),
+            "content-A"
+        );
         let alt_on_a = fs::read_dir(&folder_a)
             .unwrap()
             .filter_map(|e| e.ok())
@@ -303,7 +301,10 @@ mod tests {
         );
         fs::write(
             root.join("SMOKE_RESULT.txt"),
-            format!("SMOKE KeepBoth OK\nroot={}\nalt={alt_on_a}\n", root.display()),
+            format!(
+                "SMOKE KeepBoth OK\nroot={}\nalt={alt_on_a}\n",
+                root.display()
+            ),
         )
         .unwrap();
         println!("KeepBoth OK root={} alt={}", root.display(), alt_on_a);

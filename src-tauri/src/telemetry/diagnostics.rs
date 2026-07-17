@@ -217,7 +217,12 @@ pub fn build_bundle(
         "meta.json",
         &serde_json::to_string_pretty(&meta).unwrap_or_default(),
     )?;
-    write_entry(&mut zip, opts, "config.json", &sanitized_config(conn, redact))?;
+    write_entry(
+        &mut zip,
+        opts,
+        "config.json",
+        &sanitized_config(conn, redact),
+    )?;
     write_entry(&mut zip, opts, "error_summary.csv", &error_summary(conn))?;
 
     for path in log_files() {
@@ -228,10 +233,7 @@ pub fn build_bundle(
             .to_string();
         let raw = std::fs::read_to_string(&path).unwrap_or_default();
         let content = if redact {
-            raw.lines()
-                .map(redact_line)
-                .collect::<Vec<_>>()
-                .join("\n")
+            raw.lines().map(redact_line).collect::<Vec<_>>().join("\n")
         } else {
             raw
         };

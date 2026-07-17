@@ -7,18 +7,12 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0001_profiles",
         include_str!("../../migrations/0001_profiles.sql"),
     ),
-    (
-        "0002_scan",
-        include_str!("../../migrations/0002_scan.sql"),
-    ),
+    ("0002_scan", include_str!("../../migrations/0002_scan.sql")),
     (
         "0003_plans",
         include_str!("../../migrations/0003_plans.sql"),
     ),
-    (
-        "0004_sync",
-        include_str!("../../migrations/0004_sync.sql"),
-    ),
+    ("0004_sync", include_str!("../../migrations/0004_sync.sql")),
     (
         "0005_snapshots",
         include_str!("../../migrations/0005_snapshots.sql"),

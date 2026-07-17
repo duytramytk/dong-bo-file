@@ -82,9 +82,7 @@ pub struct VolumeInfo {
 #[cfg(windows)]
 pub fn volume_info(path: &Path) -> Option<VolumeInfo> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetVolumeInformationW, GetVolumePathNameW,
-    };
+    use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
 
     let path_wide: Vec<u16> = path
         .as_os_str()
@@ -95,7 +93,11 @@ pub fn volume_info(path: &Path) -> Option<VolumeInfo> {
     // Bước 1: tìm mount point (volume root) của path.
     let mut root_buf = [0u16; 260];
     let ok = unsafe {
-        GetVolumePathNameW(path_wide.as_ptr(), root_buf.as_mut_ptr(), root_buf.len() as u32)
+        GetVolumePathNameW(
+            path_wide.as_ptr(),
+            root_buf.as_mut_ptr(),
+            root_buf.len() as u32,
+        )
     };
     if ok == 0 {
         return None;
@@ -125,9 +127,17 @@ pub fn volume_info(path: &Path) -> Option<VolumeInfo> {
     let drive_letter = drive_letter_from_root(&root);
 
     Some(VolumeInfo {
-        serial: if got != 0 { Some(format!("{:08X}", serial)) } else { None },
+        serial: if got != 0 {
+            Some(format!("{:08X}", serial))
+        } else {
+            None
+        },
         label: if label.is_empty() { None } else { Some(label) },
-        filesystem: if filesystem.is_empty() { None } else { Some(filesystem) },
+        filesystem: if filesystem.is_empty() {
+            None
+        } else {
+            Some(filesystem)
+        },
         drive_letter,
         root: if root.is_empty() { None } else { Some(root) },
     })

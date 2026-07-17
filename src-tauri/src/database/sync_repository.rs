@@ -292,10 +292,7 @@ pub fn list_running_sessions(conn: &Connection) -> Result<Vec<SyncSessionRow>, A
 }
 
 /// Đánh dấu phiên bị gián đoạn sau khôi phục khởi động (07-Safety §6).
-pub fn mark_session_interrupted(
-    conn: &Connection,
-    session_id: &EntityId,
-) -> Result<(), AppError> {
+pub fn mark_session_interrupted(conn: &Connection, session_id: &EntityId) -> Result<(), AppError> {
     conn.execute(
         "UPDATE sync_sessions SET status='interrupted', finished_at=?2 WHERE id=?1",
         (session_id.as_str(), now_ms()),

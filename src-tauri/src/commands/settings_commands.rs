@@ -6,7 +6,9 @@ use crate::AppState;
 use std::collections::HashMap;
 
 #[tauri::command]
-pub fn settings_get_all(state: tauri::State<AppState>) -> Result<HashMap<String, String>, AppError> {
+pub fn settings_get_all(
+    state: tauri::State<AppState>,
+) -> Result<HashMap<String, String>, AppError> {
     let conn = state.db.lock().unwrap();
     settings_repository::get_all(&conn)
 }

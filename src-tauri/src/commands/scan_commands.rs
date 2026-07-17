@@ -10,7 +10,7 @@ use crate::domain::exclude::ExcludeMatcher;
 use crate::domain::ids::EntityId;
 use crate::scanner::engine::Scanner;
 use crate::scanner::types::{
-    ScanEntry, ScanFinishedEvent, ProgressInfo, ScanProgressEvent, ScanSession, ScanSide,
+    ProgressInfo, ScanEntry, ScanFinishedEvent, ScanProgressEvent, ScanSession, ScanSide,
     ScanStartResult,
 };
 use std::path::Path;
@@ -115,7 +115,13 @@ pub fn scan_entries(
         Some("A") | Some("a") => Some(ScanSide::A),
         _ => None,
     };
-    list_scan_entries(&conn, &scan_id, side, limit.unwrap_or(500), offset.unwrap_or(0))
+    list_scan_entries(
+        &conn,
+        &scan_id,
+        side,
+        limit.unwrap_or(500),
+        offset.unwrap_or(0),
+    )
 }
 
 /// Thực hiện quét cả hai bên, persist batch và phát sự kiện.
@@ -183,7 +189,19 @@ fn run_scan(
         }
         Err(e) => {
             finish(&mut conn, scan_id, "failed", 0, 0, 0, 0, 0, 0);
-            emit_finished(app, scan_id, "failed", 0, 0, 0, 0, 0, 0, started, Some(e.to_string()));
+            emit_finished(
+                app,
+                scan_id,
+                "failed",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                started,
+                Some(e.to_string()),
+            );
             return;
         }
     };

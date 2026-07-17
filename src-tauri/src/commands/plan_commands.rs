@@ -7,9 +7,7 @@ use crate::database::profile_repository::get_profile;
 use crate::domain::error::AppError;
 use crate::domain::ids::EntityId;
 use crate::planner::core::{resolve_conflict_choice, run_plan};
-use crate::planner::types::{
-    ActionKind, PlanBuildResult, PlanItem, PlanRecord, PlanSummary,
-};
+use crate::planner::types::{ActionKind, PlanBuildResult, PlanItem, PlanRecord, PlanSummary};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -37,12 +35,7 @@ pub async fn plan_build(
     let plan_id = EntityId::new();
     {
         let conn = state.db.lock().unwrap();
-        create_plan(
-            &conn,
-            &plan_id,
-            &EntityId::from_string(&scan_id),
-            &pid,
-        )?;
+        create_plan(&conn, &plan_id, &EntityId::from_string(&scan_id), &pid)?;
     }
 
     let cancel = Arc::new(AtomicBool::new(false));
@@ -158,7 +151,11 @@ pub fn plan_item_set_selected(
     let summary = get_plan_summary(&conn, &plan_id)?;
     conn.execute(
         "UPDATE sync_plans SET selected_count=?2, total_copy_bytes=?3 WHERE id=?1",
-        (&plan_id, summary.selected_items as i64, summary.total_copy_bytes as i64),
+        (
+            &plan_id,
+            summary.selected_items as i64,
+            summary.total_copy_bytes as i64,
+        ),
     )?;
     Ok(())
 }
@@ -201,7 +198,11 @@ pub fn plan_item_resolve(
     let summary = get_plan_summary(&conn, &plan_id)?;
     conn.execute(
         "UPDATE sync_plans SET selected_count=?2, total_copy_bytes=?3 WHERE id=?1",
-        (&plan_id, summary.selected_items as i64, summary.total_copy_bytes as i64),
+        (
+            &plan_id,
+            summary.selected_items as i64,
+            summary.total_copy_bytes as i64,
+        ),
     )?;
     let items = list_plan_items(&conn, &plan_id, None, None, None, 10_000, 0)?;
     items

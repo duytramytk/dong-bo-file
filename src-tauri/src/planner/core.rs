@@ -173,8 +173,12 @@ fn classify_two_way(
     cancel: &AtomicBool,
 ) -> Result<Decision, AppError> {
     // Thư mục: không tự xóa; chỉ tạo phía còn thiếu (an toàn dữ liệu).
-    let a_dir = a.map(|e| e.entry_type == EntryType::Directory).unwrap_or(false);
-    let b_dir = b.map(|e| e.entry_type == EntryType::Directory).unwrap_or(false);
+    let a_dir = a
+        .map(|e| e.entry_type == EntryType::Directory)
+        .unwrap_or(false);
+    let b_dir = b
+        .map(|e| e.entry_type == EntryType::Directory)
+        .unwrap_or(false);
     if a_dir || b_dir {
         return Ok(match (a, b) {
             (Some(_), Some(_)) => skip("identical_dir"),
@@ -301,11 +305,7 @@ fn resolve_prefer_b(
     }
 }
 
-fn resolve_keep_both(
-    a: Option<&ScanEntry>,
-    b: Option<&ScanEntry>,
-    original: Decision,
-) -> Decision {
+fn resolve_keep_both(a: Option<&ScanEntry>, b: Option<&ScanEntry>, original: Decision) -> Decision {
     // KeepBoth chỉ rõ ràng khi cả hai file còn tồn tại (06-Sync §9).
     match (a, b) {
         (Some(_), Some(_)) => Decision {
@@ -571,10 +571,7 @@ fn classify_both(
         }
     };
     // Gắn hash để plan lưu lại (phục vụ verify sau copy).
-    Ok(Decision {
-        hashes,
-        ..decision
-    })
+    Ok(Decision { hashes, ..decision })
 }
 
 /// Tạo plan từ kết quả quét: ghép cặp, so sánh, sinh mục plan, persist, finalize.
@@ -659,7 +656,8 @@ pub fn build_plan(
         let item = PlanItem {
             id: EntityId::new().to_string(),
             plan_id: plan_id.to_string(),
-            relative_path: a.as_ref()
+            relative_path: a
+                .as_ref()
                 .or(b.as_ref())
                 .map(|e| e.relative_path.clone())
                 .unwrap_or_else(|| key.clone()),
@@ -795,15 +793,23 @@ mod tests {
     use crate::domain::policy::VerifyPolicy;
     use crate::domain::sync_mode::SyncMode;
     use crate::scanner::types::{EntryType, ScanEntry, ScanSide};
+    use std::fs;
     use std::sync::atomic::AtomicBool;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
-    use std::fs;
 
-    fn entry(side: ScanSide, path: &std::path::Path, content: &[u8], mtime: SystemTime) -> ScanEntry {
+    fn entry(
+        side: ScanSide,
+        path: &std::path::Path,
+        content: &[u8],
+        mtime: SystemTime,
+    ) -> ScanEntry {
         fs::write(path, content).unwrap();
         let f = fs::File::open(path).unwrap();
         let _ = f.set_modified(mtime);
-        let ns = mtime.duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0);
+        let ns = mtime
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as i64)
+            .unwrap_or(0);
         ScanEntry {
             side,
             relative_path: "x.txt".into(),
@@ -830,7 +836,16 @@ mod tests {
         let p = r.join("a.txt");
         let ae = entry(ScanSide::A, &p, b"hi", SystemTime::now());
         let cancel = AtomicBool::new(false);
-        let d = decide_pair(Some(&ae), None, SyncMode::UpdateAToB, VerifyPolicy::Size, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
+        let d = decide_pair(
+            Some(&ae),
+            None,
+            SyncMode::UpdateAToB,
+            VerifyPolicy::Size,
+            ConflictPolicy::AskEveryTime,
+            &cancel,
+            None,
+        )
+        .unwrap();
         assert_eq!(d.action, ActionKind::CopyAToB);
         fs::remove_dir_all(&r).unwrap();
     }
@@ -841,7 +856,16 @@ mod tests {
         let p = r.join("b.txt");
         let be = entry(ScanSide::B, &p, b"hi", SystemTime::now());
         let cancel = AtomicBool::new(false);
-        let d = decide_pair(None, Some(&be), SyncMode::UpdateAToB, VerifyPolicy::Size, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
+        let d = decide_pair(
+            None,
+            Some(&be),
+            SyncMode::UpdateAToB,
+            VerifyPolicy::Size,
+            ConflictPolicy::AskEveryTime,
+            &cancel,
+            None,
+        )
+        .unwrap();
         assert_eq!(d.action, ActionKind::Skip);
         fs::remove_dir_all(&r).unwrap();
     }
@@ -856,7 +880,16 @@ mod tests {
         let be = entry(ScanSide::B, &pb, b"same", now - Duration::from_secs(5));
         let cancel = AtomicBool::new(false);
         // VerifyPolicy::Hash buộc tính hash -> nội dung giống => content_identical_hash.
-        let d = decide_pair(Some(&ae), Some(&be), SyncMode::UpdateAToB, VerifyPolicy::Hash, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
+        let d = decide_pair(
+            Some(&ae),
+            Some(&be),
+            SyncMode::UpdateAToB,
+            VerifyPolicy::Hash,
+            ConflictPolicy::AskEveryTime,
+            &cancel,
+            None,
+        )
+        .unwrap();
         assert_eq!(d.action, ActionKind::Skip);
         assert_eq!(d.reason, "content_identical_hash");
         fs::remove_dir_all(&r).unwrap();
@@ -871,12 +904,24 @@ mod tests {
         let ae = entry(ScanSide::A, &pa, b"hello", now);
         let be = entry(ScanSide::B, &pb, b"hello!!", now);
         let cancel = AtomicBool::new(false);
-        let d = decide_pair(Some(&ae), Some(&be), SyncMode::MirrorAToB, VerifyPolicy::Size, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
+        let d = decide_pair(
+            Some(&ae),
+            Some(&be),
+            SyncMode::MirrorAToB,
+            VerifyPolicy::Size,
+            ConflictPolicy::AskEveryTime,
+            &cancel,
+            None,
+        )
+        .unwrap();
         assert_eq!(d.action, ActionKind::ReplaceAToB);
         fs::remove_dir_all(&r).unwrap();
     }
 
-    fn snap_side(size: i64, mtime: SystemTime) -> crate::database::snapshot_repository::SnapshotSide {
+    fn snap_side(
+        size: i64,
+        mtime: SystemTime,
+    ) -> crate::database::snapshot_repository::SnapshotSide {
         let ns = mtime
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos() as i64)
@@ -910,7 +955,12 @@ mod tests {
         let r = root();
         let t = SystemTime::now();
         // Baseline có A cỡ 2 byte; A hiện tại 5 byte (đã đổi), B không đổi.
-        let ae = entry(ScanSide::A, &r.join("a.txt"), b"hello", t + Duration::from_secs(30));
+        let ae = entry(
+            ScanSide::A,
+            &r.join("a.txt"),
+            b"hello",
+            t + Duration::from_secs(30),
+        );
         let be = entry(ScanSide::B, &r.join("b.txt"), b"hi", t);
         let base = SnapshotPair {
             relative_path: "x.txt".into(),
@@ -946,7 +996,12 @@ mod tests {
         let r = root();
         let t = SystemTime::now();
         // A bị xóa; B đã sửa (khác baseline) -> xung đột, không tự xử lý.
-        let be = entry(ScanSide::B, &r.join("b.txt"), b"changed", t + Duration::from_secs(30));
+        let be = entry(
+            ScanSide::B,
+            &r.join("b.txt"),
+            b"changed",
+            t + Duration::from_secs(30),
+        );
         let base = SnapshotPair {
             relative_path: "x.txt".into(),
             a: Some(snap_side(2, t)),
