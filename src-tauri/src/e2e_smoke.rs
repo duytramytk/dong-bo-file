@@ -73,6 +73,7 @@ mod tests {
         map
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn to_plan_item(
         key: &str,
         a: Option<&ScanEntry>,
