@@ -1,0 +1,29 @@
+{
+  "project": "FolderSync Desktop",
+  "stack": [
+    "Tauri 2",
+    "Rust",
+    "HTML/CSS/TypeScript",
+    "SQLite"
+  ],
+  "language": "vi",
+  "file_count": 16,
+  "files": [
+    "00-README.md",
+    "01-Product-Requirements.md",
+    "02-User-Flows-and-Sync-Modes.md",
+    "03-Technical-Architecture.md",
+    "04-Data-Model-and-SQLite-Schema.md",
+    "05-Scanning-Comparison-and-Hashing.md",
+    "06-Sync-Engine-and-Conflict-Resolution.md",
+    "07-Safety-Rollback-and-Recovery.md",
+    "08-UI-UX-Specification.md",
+    "09-Windows-and-Tauri-Integration.md",
+    "10-Development-Roadmap.md",
+    "11-Testing-and-QA-Plan.md",
+    "12-Security-and-Privacy.md",
+    "13-Observability-and-Error-Handling.md",
+    "14-AI-Coding-Prompt.md",
+    "15-Definition-of-Done.md"
+  ]
+}

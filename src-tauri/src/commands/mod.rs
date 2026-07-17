@@ -1,0 +1,9 @@
+pub mod diagnostics_commands;
+pub mod plan_commands;
+pub mod profile_commands;
+pub mod scan_commands;
+pub mod schedule_commands;
+pub mod settings_commands;
+pub mod sync_commands;
+pub mod system_commands;
+pub mod volume_commands;
