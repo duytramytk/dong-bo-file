@@ -122,6 +122,13 @@ export const api = {
   ): Promise<void> {
     return invoke<void>("plan_item_set_selected", { planId, itemId, selected });
   },
+  async planItemResolve(
+    planId: string,
+    itemId: string,
+    resolution: "prefer_a" | "prefer_b" | "keep_both" | "skip",
+  ): Promise<PlanItem> {
+    return invoke<PlanItem>("plan_item_resolve", { planId, itemId, resolution });
+  },
   async syncStart(profileId: string, planId: string): Promise<SyncStartResult> {
     return invoke<SyncStartResult>("sync_start", { profileId, planId });
   },

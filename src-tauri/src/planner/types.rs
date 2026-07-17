@@ -59,8 +59,8 @@ impl ActionKind {
         }
     }
 
-    /// Action engine hiện thực thi được (MVP + mirror/two-way copy/delete).
-    /// Conflict / KeepBoth / Rename chưa có executor — không auto-select.
+    /// Action engine hiện thực thi được (MVP + mirror/two-way + keep_both).
+    /// Conflict / Rename chưa có executor — không auto-select.
     pub fn is_actionable(&self) -> bool {
         matches!(
             self,
@@ -71,6 +71,7 @@ impl ActionKind {
                 | ActionKind::ReplaceBToA
                 | ActionKind::DeleteFromA
                 | ActionKind::DeleteFromB
+                | ActionKind::KeepBoth
         )
     }
 
@@ -79,7 +80,6 @@ impl ActionKind {
         matches!(
             self,
             ActionKind::Conflict
-                | ActionKind::KeepBoth
                 | ActionKind::RenameInA
                 | ActionKind::RenameInB
                 | ActionKind::Error
@@ -115,7 +115,8 @@ mod tests {
         assert!(!ActionKind::CopyAToB.is_unsupported_execution());
         assert!(!ActionKind::Conflict.is_actionable());
         assert!(ActionKind::Conflict.is_unsupported_execution());
-        assert!(!ActionKind::KeepBoth.is_actionable());
+        assert!(ActionKind::KeepBoth.is_actionable());
+        assert!(!ActionKind::KeepBoth.is_unsupported_execution());
     }
 }
 

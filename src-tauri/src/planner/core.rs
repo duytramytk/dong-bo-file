@@ -6,7 +6,7 @@ use crate::database::scan_repository::all_scan_entries;
 use crate::database::snapshot_repository::{load_snapshot, SnapshotPair, SnapshotSide};
 use crate::domain::error::AppError;
 use crate::domain::ids::EntityId;
-use crate::domain::policy::VerifyPolicy;
+use crate::domain::policy::{ConflictPolicy, VerifyPolicy};
 use crate::domain::sync_mode::SyncMode;
 use crate::planner::two_way::{decide_two_way, SideChange, TwoWayAction};
 use crate::planner::types::{
@@ -238,18 +238,189 @@ fn decide_pair(
     b: Option<&ScanEntry>,
     mode: SyncMode,
     verify: VerifyPolicy,
+    conflict_policy: ConflictPolicy,
     cancel: &AtomicBool,
     base: Option<&SnapshotPair>,
 ) -> Result<Decision, AppError> {
     // Hai chiều dùng snapshot baseline để phát hiện bên nào đổi / bị xóa.
-    if mode == SyncMode::TwoWay {
-        return classify_two_way(a, b, base, cancel);
+    let raw = if mode == SyncMode::TwoWay {
+        classify_two_way(a, b, base, cancel)?
+    } else {
+        match (a, b) {
+            (Some(ae), None) => classify_only_a(ae, mode),
+            (None, Some(be)) => classify_only_b(be, mode),
+            (Some(ae), Some(be)) => classify_both(ae, be, mode, verify, cancel)?,
+            (None, None) => unreachable!("decide_pair gọi với cả hai None"),
+        }
+    };
+    Ok(apply_conflict_policy(raw, conflict_policy, a, b))
+}
+
+/// Áp dụng chính sách xung đột profile lên quyết định Conflict (02-User-Flows §5).
+fn apply_conflict_policy(
+    decision: Decision,
+    policy: ConflictPolicy,
+    a: Option<&ScanEntry>,
+    b: Option<&ScanEntry>,
+) -> Decision {
+    if decision.action != ActionKind::Conflict {
+        return decision;
     }
+    match policy {
+        ConflictPolicy::AskEveryTime => decision,
+        ConflictPolicy::PreferA => resolve_prefer_a(a, b, decision.reason),
+        ConflictPolicy::PreferB => resolve_prefer_b(a, b, decision.reason),
+        ConflictPolicy::KeepBoth => resolve_keep_both(a, b, decision),
+        ConflictPolicy::NewerWins => resolve_newer_wins(a, b, decision),
+    }
+}
+
+fn resolve_prefer_a(
+    a: Option<&ScanEntry>,
+    b: Option<&ScanEntry>,
+    _reason: &'static str,
+) -> Decision {
     match (a, b) {
-        (Some(ae), None) => Ok(classify_only_a(ae, mode)),
-        (None, Some(be)) => Ok(classify_only_b(be, mode)),
-        (Some(ae), Some(be)) => classify_both(ae, be, mode, verify, cancel),
-        (None, None) => unreachable!("decide_pair gọi với cả hai None"),
+        (Some(_), Some(_)) => replace_a_to_b("conflict_prefer_a"),
+        (Some(_), None) => copy_a_to_b("conflict_prefer_a"),
+        (None, Some(_)) => delete_from(ScanSide::B, "conflict_prefer_a"),
+        (None, None) => skip("conflict_prefer_a_empty"),
+    }
+}
+
+fn resolve_prefer_b(
+    a: Option<&ScanEntry>,
+    b: Option<&ScanEntry>,
+    _reason: &'static str,
+) -> Decision {
+    match (a, b) {
+        (Some(_), Some(_)) => replace_b_to_a("conflict_prefer_b"),
+        (None, Some(_)) => copy_b_to_a("conflict_prefer_b"),
+        (Some(_), None) => delete_from(ScanSide::A, "conflict_prefer_b"),
+        (None, None) => skip("conflict_prefer_b_empty"),
+    }
+}
+
+fn resolve_keep_both(
+    a: Option<&ScanEntry>,
+    b: Option<&ScanEntry>,
+    original: Decision,
+) -> Decision {
+    // KeepBoth chỉ rõ ràng khi cả hai file còn tồn tại (06-Sync §9).
+    match (a, b) {
+        (Some(_), Some(_)) => Decision {
+            action: ActionKind::KeepBoth,
+            reason: "conflict_keep_both",
+            risk: "high",
+            source_side: Some(ScanSide::A),
+            destination_side: Some(ScanSide::B),
+            hashes: None,
+        },
+        // Xung đột xóa/sửa: giữ bản còn lại thay vì tạo file ảo.
+        (Some(_), None) => copy_a_to_b("conflict_keep_surviving_a"),
+        (None, Some(_)) => copy_b_to_a("conflict_keep_surviving_b"),
+        (None, None) => original,
+    }
+}
+
+fn resolve_newer_wins(
+    a: Option<&ScanEntry>,
+    b: Option<&ScanEntry>,
+    original: Decision,
+) -> Decision {
+    match (a, b) {
+        (Some(ae), Some(be)) => {
+            let ma = ae.modified_ns.unwrap_or(0);
+            let mb = be.modified_ns.unwrap_or(0);
+            if ma >= mb {
+                replace_a_to_b("conflict_newer_wins_a")
+            } else {
+                replace_b_to_a("conflict_newer_wins_b")
+            }
+        }
+        (Some(_), None) => copy_a_to_b("conflict_newer_wins_a"),
+        (None, Some(_)) => copy_b_to_a("conflict_newer_wins_b"),
+        (None, None) => original,
+    }
+}
+
+/// Kết quả map UI resolve → action executable.
+pub type ConflictResolution = (ActionKind, &'static str, Option<ScanSide>, Option<ScanSide>);
+
+/// Map lựa chọn UI sang action cụ thể (conflict → executable).
+pub fn resolve_conflict_choice(
+    choice: &str,
+    has_a: bool,
+    has_b: bool,
+) -> Result<ConflictResolution, AppError> {
+    match choice {
+        "prefer_a" => Ok(match (has_a, has_b) {
+            (true, true) => (
+                ActionKind::ReplaceAToB,
+                "conflict_prefer_a",
+                Some(ScanSide::A),
+                Some(ScanSide::B),
+            ),
+            (true, false) => (
+                ActionKind::CopyAToB,
+                "conflict_prefer_a",
+                Some(ScanSide::A),
+                Some(ScanSide::B),
+            ),
+            (false, true) => (
+                ActionKind::DeleteFromB,
+                "conflict_prefer_a",
+                None,
+                Some(ScanSide::B),
+            ),
+            (false, false) => (ActionKind::Skip, "conflict_prefer_a_empty", None, None),
+        }),
+        "prefer_b" => Ok(match (has_a, has_b) {
+            (true, true) => (
+                ActionKind::ReplaceBToA,
+                "conflict_prefer_b",
+                Some(ScanSide::B),
+                Some(ScanSide::A),
+            ),
+            (false, true) => (
+                ActionKind::CopyBToA,
+                "conflict_prefer_b",
+                Some(ScanSide::B),
+                Some(ScanSide::A),
+            ),
+            (true, false) => (
+                ActionKind::DeleteFromA,
+                "conflict_prefer_b",
+                None,
+                Some(ScanSide::A),
+            ),
+            (false, false) => (ActionKind::Skip, "conflict_prefer_b_empty", None, None),
+        }),
+        "keep_both" => Ok(match (has_a, has_b) {
+            (true, true) => (
+                ActionKind::KeepBoth,
+                "conflict_keep_both",
+                Some(ScanSide::A),
+                Some(ScanSide::B),
+            ),
+            (true, false) => (
+                ActionKind::CopyAToB,
+                "conflict_keep_surviving_a",
+                Some(ScanSide::A),
+                Some(ScanSide::B),
+            ),
+            (false, true) => (
+                ActionKind::CopyBToA,
+                "conflict_keep_surviving_b",
+                Some(ScanSide::B),
+                Some(ScanSide::A),
+            ),
+            (false, false) => (ActionKind::Skip, "conflict_keep_both_empty", None, None),
+        }),
+        "skip" => Ok((ActionKind::Skip, "conflict_skipped_by_user", None, None)),
+        other => Err(AppError::Internal(format!(
+            "lựa chọn xung đột không hợp lệ: {other}"
+        ))),
     }
 }
 
@@ -407,12 +578,14 @@ fn classify_both(
 }
 
 /// Tạo plan từ kết quả quét: ghép cặp, so sánh, sinh mục plan, persist, finalize.
+#[allow(clippy::too_many_arguments)]
 pub fn build_plan(
     app: &tauri::AppHandle,
     plan_id: &str,
     scan_id: &str,
     mode: SyncMode,
     verify: VerifyPolicy,
+    conflict_policy: ConflictPolicy,
     cancel: Arc<AtomicBool>,
     started: Instant,
 ) -> Result<PlanSummary, AppError> {
@@ -450,17 +623,26 @@ pub fn build_plan(
             return Err(AppError::Cancelled);
         }
         let (a, b) = &map[key];
-        let decision = decide_pair(a.as_ref(), b.as_ref(), mode, verify, &cancel, baseline.get(key))?;
+        let decision = decide_pair(
+            a.as_ref(),
+            b.as_ref(),
+            mode,
+            verify,
+            conflict_policy,
+            &cancel,
+            baseline.get(key),
+        )?;
 
+        // Luôn lưu size/mtime theo entry A/B (kể cả Conflict) để UI resolve suy ra has_a/has_b.
         let source_size = match decision.source_side {
             Some(ScanSide::A) => a.as_ref().and_then(|e| e.size_bytes),
             Some(ScanSide::B) => b.as_ref().and_then(|e| e.size_bytes),
-            None => None,
+            None => a.as_ref().and_then(|e| e.size_bytes),
         };
         let dest_size = match decision.destination_side {
             Some(ScanSide::A) => a.as_ref().and_then(|e| e.size_bytes),
             Some(ScanSide::B) => b.as_ref().and_then(|e| e.size_bytes),
-            None => None,
+            None => b.as_ref().and_then(|e| e.size_bytes),
         };
 
         let (src_hash, dst_hash) = match &decision.hashes {
@@ -539,16 +721,27 @@ pub fn build_plan(
 }
 
 /// Chạy build_plan và phát sự kiện kết thúc (dùng trong background task).
+#[allow(clippy::too_many_arguments)]
 pub fn run_plan(
     app: &tauri::AppHandle,
     plan_id: &str,
     scan_id: &str,
     mode: SyncMode,
     verify: VerifyPolicy,
+    conflict_policy: ConflictPolicy,
     cancel: Arc<AtomicBool>,
     started: Instant,
 ) {
-    let result = build_plan(app, plan_id, scan_id, mode, verify, cancel, started);
+    let result = build_plan(
+        app,
+        plan_id,
+        scan_id,
+        mode,
+        verify,
+        conflict_policy,
+        cancel,
+        started,
+    );
     let duration = started.elapsed().as_millis() as u64;
     match result {
         Ok(summary) => {
@@ -637,7 +830,7 @@ mod tests {
         let p = r.join("a.txt");
         let ae = entry(ScanSide::A, &p, b"hi", SystemTime::now());
         let cancel = AtomicBool::new(false);
-        let d = decide_pair(Some(&ae), None, SyncMode::UpdateAToB, VerifyPolicy::Size, &cancel, None).unwrap();
+        let d = decide_pair(Some(&ae), None, SyncMode::UpdateAToB, VerifyPolicy::Size, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
         assert_eq!(d.action, ActionKind::CopyAToB);
         fs::remove_dir_all(&r).unwrap();
     }
@@ -648,7 +841,7 @@ mod tests {
         let p = r.join("b.txt");
         let be = entry(ScanSide::B, &p, b"hi", SystemTime::now());
         let cancel = AtomicBool::new(false);
-        let d = decide_pair(None, Some(&be), SyncMode::UpdateAToB, VerifyPolicy::Size, &cancel, None).unwrap();
+        let d = decide_pair(None, Some(&be), SyncMode::UpdateAToB, VerifyPolicy::Size, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
         assert_eq!(d.action, ActionKind::Skip);
         fs::remove_dir_all(&r).unwrap();
     }
@@ -663,7 +856,7 @@ mod tests {
         let be = entry(ScanSide::B, &pb, b"same", now - Duration::from_secs(5));
         let cancel = AtomicBool::new(false);
         // VerifyPolicy::Hash buộc tính hash -> nội dung giống => content_identical_hash.
-        let d = decide_pair(Some(&ae), Some(&be), SyncMode::UpdateAToB, VerifyPolicy::Hash, &cancel, None).unwrap();
+        let d = decide_pair(Some(&ae), Some(&be), SyncMode::UpdateAToB, VerifyPolicy::Hash, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
         assert_eq!(d.action, ActionKind::Skip);
         assert_eq!(d.reason, "content_identical_hash");
         fs::remove_dir_all(&r).unwrap();
@@ -678,7 +871,7 @@ mod tests {
         let ae = entry(ScanSide::A, &pa, b"hello", now);
         let be = entry(ScanSide::B, &pb, b"hello!!", now);
         let cancel = AtomicBool::new(false);
-        let d = decide_pair(Some(&ae), Some(&be), SyncMode::MirrorAToB, VerifyPolicy::Size, &cancel, None).unwrap();
+        let d = decide_pair(Some(&ae), Some(&be), SyncMode::MirrorAToB, VerifyPolicy::Size, ConflictPolicy::AskEveryTime, &cancel, None).unwrap();
         assert_eq!(d.action, ActionKind::ReplaceAToB);
         fs::remove_dir_all(&r).unwrap();
     }
@@ -789,5 +982,51 @@ mod tests {
         let d = classify_two_way(Some(&ae), Some(&be), None, &cancel).unwrap();
         assert_eq!(d.action, ActionKind::Conflict);
         fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn conflict_policy_prefer_a_and_keep_both() {
+        let r = root();
+        let t = SystemTime::now();
+        let ae = entry(ScanSide::A, &r.join("a.txt"), b"aaa", t);
+        let be = entry(ScanSide::B, &r.join("b.txt"), b"bbbb", t);
+        let cancel = AtomicBool::new(false);
+        let d = decide_pair(
+            Some(&ae),
+            Some(&be),
+            SyncMode::TwoWay,
+            VerifyPolicy::Size,
+            ConflictPolicy::PreferA,
+            &cancel,
+            None,
+        )
+        .unwrap();
+        assert_eq!(d.action, ActionKind::ReplaceAToB);
+        let d2 = decide_pair(
+            Some(&ae),
+            Some(&be),
+            SyncMode::TwoWay,
+            VerifyPolicy::Size,
+            ConflictPolicy::KeepBoth,
+            &cancel,
+            None,
+        )
+        .unwrap();
+        assert_eq!(d2.action, ActionKind::KeepBoth);
+        assert!(d2.action.is_actionable());
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn resolve_conflict_choice_maps_ui() {
+        let (a, r, s, d) = resolve_conflict_choice("prefer_a", true, true).unwrap();
+        assert_eq!(a, ActionKind::ReplaceAToB);
+        assert_eq!(r, "conflict_prefer_a");
+        assert_eq!(s, Some(ScanSide::A));
+        assert_eq!(d, Some(ScanSide::B));
+        let (a, _, _, _) = resolve_conflict_choice("keep_both", true, true).unwrap();
+        assert_eq!(a, ActionKind::KeepBoth);
+        let (a, _, _, _) = resolve_conflict_choice("skip", true, true).unwrap();
+        assert_eq!(a, ActionKind::Skip);
     }
 }

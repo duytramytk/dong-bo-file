@@ -547,15 +547,14 @@ fn execute_action(
 ) -> Result<ExecResult, AppError> {
     match item.action {
         ActionKind::Skip => return Ok(ExecResult::noop()),
-        ActionKind::Conflict
-        | ActionKind::KeepBoth
-        | ActionKind::RenameInA
-        | ActionKind::RenameInB
-        | ActionKind::Error => {
+        ActionKind::Conflict | ActionKind::RenameInA | ActionKind::RenameInB | ActionKind::Error => {
             return Err(AppError::Internal(format!(
-                "action '{}' chưa hỗ trợ ở MVP",
+                "action '{}' chưa hỗ trợ — hãy giải quyết conflict trên plan trước",
                 item.action.as_db()
             )));
+        }
+        ActionKind::KeepBoth => {
+            return execute_keep_both(item, folder_a, folder_b, verify, cancel, on);
         }
         _ => {}
     }
@@ -607,6 +606,90 @@ fn execute_action(
         }
         _ => unreachable!("execute_action với action đã lọc"),
     }
+}
+
+/// Tên file giữ bản còn lại khi KeepBoth (06-Sync §9, 02-User-Flows §5.4).
+/// Ví dụ: `report.docx` → `report.conflict-from-B.1710000000.docx`.
+pub fn conflict_alt_relative_path(relative_path: &str, from_side: &str, stamp: &str) -> String {
+    let p = Path::new(relative_path);
+    let stem = p
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("file");
+    let file = match p.extension().and_then(|e| e.to_str()) {
+        Some(ext) => format!("{stem}.conflict-from-{from_side}.{stamp}.{ext}"),
+        None => format!("{stem}.conflict-from-{from_side}.{stamp}"),
+    };
+    match p.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent
+            .join(file)
+            .to_string_lossy()
+            .replace('\\', "/"),
+        _ => file,
+    }
+}
+
+fn stamp_secs() -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_else(|_| "0".into())
+}
+
+/// Giữ cả hai bản: bản A giữ tên gốc (đồng bộ sang B), bản B lưu dưới tên conflict
+/// deterministic trên cả hai phía (06-Sync §9).
+fn execute_keep_both(
+    item: &PlanItem,
+    folder_a: &str,
+    folder_b: &str,
+    verify: VerifyPolicy,
+    cancel: &AtomicBool,
+    on: SafeSink,
+) -> Result<ExecResult, AppError> {
+    let path_a = Path::new(folder_a).join(&item.relative_path);
+    let path_b = Path::new(folder_b).join(&item.relative_path);
+    if !path_a.is_file() {
+        return Err(AppError::SourceMissing(path_a.display().to_string()));
+    }
+    if !path_b.is_file() {
+        return Err(AppError::DestinationMissing(path_b.display().to_string()));
+    }
+
+    let stamp = stamp_secs();
+    let mut alt_rel = conflict_alt_relative_path(&item.relative_path, "B", &stamp);
+    // Tránh collision nếu đã tồn tại tên conflict.
+    let mut n = 0u32;
+    while Path::new(folder_a).join(&alt_rel).exists() || Path::new(folder_b).join(&alt_rel).exists()
+    {
+        n += 1;
+        alt_rel = conflict_alt_relative_path(&item.relative_path, "B", &format!("{stamp}-{n}"));
+        if n > 50 {
+            return Err(AppError::Internal(
+                "không tạo được tên file conflict không trùng".into(),
+            ));
+        }
+    }
+
+    let alt_a = Path::new(folder_a).join(&alt_rel);
+    let alt_b = Path::new(folder_b).join(&alt_rel);
+    let backup_a = internal_backup_dir(Path::new(folder_a));
+    let backup_b = internal_backup_dir(Path::new(folder_b));
+
+    // 1) Lưu nội dung B sang tên conflict trên A.
+    let r1 = safe_copy(&path_b, &alt_a, verify, cancel, Some(&backup_a), on)?;
+    // 2) Lưu nội dung B sang tên conflict trên B.
+    let r2 = safe_copy(&path_b, &alt_b, verify, cancel, Some(&backup_b), on)?;
+    // 3) Đồng bộ bản A (tên gốc) sang B.
+    let r3 = safe_copy(&path_a, &path_b, verify, cancel, Some(&backup_b), on)?;
+
+    Ok(ExecResult {
+        bytes: r1.bytes + r2.bytes + r3.bytes,
+        backup_path: r3.backup_path.or(r2.backup_path).or(r1.backup_path),
+        dest_hash: r3.dest_hash,
+        // Rollback ưu tiên file conflict mới tạo trên A (an toàn hơn ghi đè path_b).
+        destination_path: Some(alt_a.to_string_lossy().into_owned()),
+    })
 }
 
 /// Thử lại lỗi tạm thời (06-Sync §7).
@@ -1100,6 +1183,75 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("foldersync_rb_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn conflict_alt_name_keeps_extension_and_parent() {
+        let n = conflict_alt_relative_path("docs/report.docx", "B", "20260101-120000");
+        assert_eq!(n, "docs/report.conflict-from-B.20260101-120000.docx");
+        let n2 = conflict_alt_relative_path("readme", "B", "1");
+        assert_eq!(n2, "readme.conflict-from-B.1");
+    }
+
+    #[test]
+    fn keep_both_preserves_both_contents() {
+        let root = temp_root();
+        let a = root.join("A");
+        let b = root.join("B");
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::write(a.join("note.txt"), b"from-A").unwrap();
+        fs::write(b.join("note.txt"), b"from-B").unwrap();
+
+        let item = PlanItem {
+            id: "i1".into(),
+            plan_id: "p".into(),
+            relative_path: "note.txt".into(),
+            comparison_key: "note.txt".into(),
+            action: ActionKind::KeepBoth,
+            reason: "conflict_keep_both".into(),
+            source_side: Some(ScanSide::A),
+            destination_side: Some(ScanSide::B),
+            source_size: Some(6),
+            destination_size: Some(6),
+            source_modified_ns: None,
+            destination_modified_ns: None,
+            source_hash: None,
+            destination_hash: None,
+            selected: true,
+            risk_level: "high".into(),
+            sequence_no: 1,
+        };
+        let cancel = AtomicBool::new(false);
+        let mut sink = |_p: SafePoint| {};
+        let r = execute_keep_both(
+            &item,
+            a.to_str().unwrap(),
+            b.to_str().unwrap(),
+            VerifyPolicy::Size,
+            &cancel,
+            &mut sink,
+        )
+        .unwrap();
+        assert!(r.bytes > 0);
+        assert_eq!(fs::read_to_string(a.join("note.txt")).unwrap(), "from-A");
+        assert_eq!(fs::read_to_string(b.join("note.txt")).unwrap(), "from-A");
+        // Bản B được lưu dưới tên conflict trên cả hai phía.
+        let alt_a = fs::read_dir(&a)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.contains("conflict-from-B"))
+            .expect("alt on A");
+        let alt_b = fs::read_dir(&b)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.contains("conflict-from-B"))
+            .expect("alt on B");
+        assert_eq!(fs::read_to_string(a.join(&alt_a)).unwrap(), "from-B");
+        assert_eq!(fs::read_to_string(b.join(&alt_b)).unwrap(), "from-B");
+        fs::remove_dir_all(&root).unwrap();
     }
 
     /// Tạo SyncActionRow tối thiểu cho test rollback.

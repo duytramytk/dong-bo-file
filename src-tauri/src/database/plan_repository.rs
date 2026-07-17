@@ -205,6 +205,42 @@ pub fn set_item_selected(
     Ok(())
 }
 
+/// Ghi đè action sau khi người dùng giải quyết conflict (UI resolve).
+#[allow(clippy::too_many_arguments)]
+pub fn set_item_resolution(
+    conn: &Connection,
+    plan_id: &str,
+    item_id: &str,
+    action: ActionKind,
+    reason: &str,
+    source_side: Option<ScanSide>,
+    destination_side: Option<ScanSide>,
+    selected: bool,
+    risk_level: &str,
+) -> Result<(), AppError> {
+    let side_to = |s: Option<ScanSide>| -> Option<&'static str> {
+        s.map(|x| match x {
+            ScanSide::A => "A",
+            ScanSide::B => "B",
+        })
+    };
+    conn.execute(
+        "UPDATE sync_plan_items SET action=?1, reason=?2, source_side=?3, destination_side=?4,
+         selected=?5, risk_level=?6 WHERE id=?7 AND plan_id=?8",
+        (
+            action.as_db(),
+            reason,
+            side_to(source_side),
+            side_to(destination_side),
+            selected as i64,
+            risk_level,
+            item_id,
+            plan_id,
+        ),
+    )?;
+    Ok(())
+}
+
 /// Tính tóm tắt plan (phản ánh cả lựa chọn của người dùng).
 pub fn get_plan_summary(conn: &Connection, plan_id: &str) -> Result<PlanSummary, AppError> {
     let mut stmt = conn.prepare(
@@ -212,8 +248,10 @@ pub fn get_plan_summary(conn: &Connection, plan_id: &str) -> Result<PlanSummary,
                 SUM(CASE WHEN selected=1 THEN 1 ELSE 0 END),
                 SUM(CASE WHEN selected=1 AND action IN
                     ('copy_a_to_b','replace_a_to_b','create_directory',
-                     'copy_b_to_a','replace_b_to_a')
-                 THEN COALESCE(source_size,0) ELSE 0 END)
+                     'copy_b_to_a','replace_b_to_a','keep_both')
+                 THEN COALESCE(source_size,0) + CASE WHEN action='keep_both'
+                      THEN COALESCE(destination_size,0) ELSE 0 END
+                 ELSE 0 END)
          FROM sync_plan_items WHERE plan_id=?1 GROUP BY action, risk_level",
     )?;
     let rows = stmt.query_map([plan_id], |row| {

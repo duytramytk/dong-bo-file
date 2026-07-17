@@ -50,6 +50,7 @@ pub fn run() {
             commands::plan_commands::plan_risk,
             commands::plan_commands::plan_items,
             commands::plan_commands::plan_item_set_selected,
+            commands::plan_commands::plan_item_resolve,
             commands::sync_commands::sync_start,
             commands::sync_commands::sync_retry_failed,
             commands::sync_commands::sync_export_report,

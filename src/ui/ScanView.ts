@@ -80,7 +80,6 @@ export function renderScanView(profile: Profile, onClose: () => void): HTMLEleme
 
   const UNSUPPORTED_ACTIONS = new Set([
     "conflict",
-    "keep_both",
     "rename_in_a",
     "rename_in_b",
     "error",
@@ -540,7 +539,6 @@ export function renderScanView(profile: Profile, onClose: () => void): HTMLEleme
     chk.disabled =
       it.action === "skip" ||
       it.action === "conflict" ||
-      it.action === "keep_both" ||
       it.action === "rename_in_a" ||
       it.action === "rename_in_b" ||
       it.action === "error";
@@ -555,12 +553,58 @@ export function renderScanView(profile: Profile, onClose: () => void): HTMLEleme
     path.className = "entry-name";
     path.textContent = it.relative_path;
     const act = document.createElement("span");
-    act.className = "tag";
+    act.className = "tag" + (it.action === "conflict" ? " tag-conflict" : "");
     act.textContent = it.action;
     const reason = document.createElement("span");
     reason.className = "entry-meta";
     reason.textContent = reasonLabel(it.reason);
     row.append(chk, act, path, reason);
+
+    if (it.action === "conflict") {
+      const resolve = document.createElement("div");
+      resolve.className = "conflict-resolve";
+      const label = document.createElement("span");
+      label.className = "entry-meta";
+      label.textContent = t("conflict_needs_resolve");
+      resolve.appendChild(label);
+      const mk = (
+        key: "prefer_a" | "prefer_b" | "keep_both" | "skip",
+        textKey: Parameters<typeof t>[0],
+      ) => {
+        const btn = document.createElement("button");
+        btn.className = "btn-secondary btn-sm";
+        btn.textContent = t(textKey);
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            await api.planItemResolve(it.plan_id, it.id, key);
+            // Tải lại trang plan hiện tại (offset 0) để phản ánh action mới.
+            await loadPlanItems(0, null);
+            const summary = await api.planSummary(it.plan_id);
+            const grid = planWrap.querySelector(".summary-grid");
+            if (grid) {
+              grid.innerHTML = `
+                <div><span>${t("sel_items")}</span><b>${summary.selected_items}</b></div>
+                <div><span>${t("total_items")}</span><b>${summary.total_items}</b></div>
+                <div><span>${t("copy_bytes")}</span><b>${formatBytes(summary.total_copy_bytes)}</b></div>
+              `;
+            }
+          } catch (e) {
+            statusEl.textContent = errorMessage(e);
+            statusEl.className = "validation error";
+            btn.disabled = false;
+          }
+        };
+        return btn;
+      };
+      resolve.append(
+        mk("prefer_a", "resolve_prefer_a"),
+        mk("prefer_b", "resolve_prefer_b"),
+        mk("keep_both", "resolve_keep_both"),
+        mk("skip", "resolve_skip"),
+      );
+      row.appendChild(resolve);
+    }
     return row;
   }
 

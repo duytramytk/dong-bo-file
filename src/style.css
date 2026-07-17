@@ -238,6 +238,28 @@ body {
   border-radius: var(--radius);
 }
 
+.tag-conflict {
+  background: var(--error-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.conflict-resolve {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+
+.btn-sm {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
 .validation.warn,
 .mode-warning {
   color: #8a5a00;

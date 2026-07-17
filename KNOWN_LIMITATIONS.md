@@ -15,17 +15,15 @@ Danh sách giới hạn công bố cho bản đầu (tham chiếu `15-Definition
 | Chỉ copy file thiếu | **Ổn định (MVP)** |
 | Chỉ kiểm tra (verify) | Ổn định (không ghi) |
 | Mirror A → B (có xóa) | **Thử nghiệm** — có xóa; dùng backup/Recycle Bin nhưng cần review plan kỹ |
-| Hai chiều (two-way) | **Thử nghiệm** — planner + snapshot có; **chưa** thực thi đầy đủ conflict |
+| Hai chiều (two-way) | **Thử nghiệm** — planner + snapshot + resolve conflict / KeepBoth |
 
 ### Two-way / xung đột
 
-Engine **chưa hỗ trợ** các action:
-
-- `conflict`
-- `keep_both`
-- `rename_in_a` / `rename_in_b`
-
-Ứng dụng sẽ **từ chối chạy đồng bộ** nếu plan còn mục đã chọn thuộc các action trên. Hãy bỏ chọn, đổi mode, hoặc chờ bản sau.
+- Policy profile: Prefer A / Prefer B / Keep Both / Newer Wins được áp khi **tạo plan**.
+- Policy **Hỏi mỗi lần**: mục `conflict` hiện nút resolve trên plan (Ưu tiên A/B, Giữ cả hai, Bỏ qua).
+- **KeepBoth**: giữ bản A ở tên gốc (đồng bộ sang B); bản B lưu dạng `name.conflict-from-B.<stamp>.ext` trên cả hai phía.
+- Engine **chưa hỗ trợ** `rename_in_a` / `rename_in_b` như action độc lập.
+- Ứng dụng **từ chối chạy** nếu plan còn `conflict` chưa giải quyết (hoặc rename chưa hỗ trợ).
 
 ## An toàn dữ liệu
 

@@ -39,9 +39,14 @@ const vi: Dict = {
   mode_experimental_warn:
     "Chế độ này còn thử nghiệm. Mirror có thể xóa file; hai chiều chưa xử lý hết xung đột. Ưu tiên «Cập nhật A → B» cho dữ liệu quan trọng.",
   unsupported_actions_block:
-    "Kế hoạch còn hành động chưa hỗ trợ (conflict / keep_both / rename). Bỏ chọn các mục đó hoặc đổi chế độ đồng bộ.",
+    "Kế hoạch còn mục conflict chưa giải quyết (hoặc rename chưa hỗ trợ). Hãy chọn Ưu tiên A/B, Giữ cả hai, hoặc Bỏ qua trước khi chạy.",
   experimental_profile_banner:
-    "Hồ sơ đang dùng chế độ thử nghiệm (Mirror hoặc Hai chiều). Xem kỹ plan trước khi chạy.",
+    "Hồ sơ đang dùng chế độ thử nghiệm (Mirror hoặc Hai chiều). Xem kỹ plan và giải quyết xung đột trước khi chạy.",
+  resolve_prefer_a: "Ưu tiên A",
+  resolve_prefer_b: "Ưu tiên B",
+  resolve_keep_both: "Giữ cả hai",
+  resolve_skip: "Bỏ qua",
+  conflict_needs_resolve: "Cần giải quyết xung đột",
   conflict_ask: "Hỏi mỗi lần",
   conflict_prefer_a: "Ưu tiên A",
   conflict_prefer_b: "Ưu tiên B",
@@ -235,9 +240,14 @@ const en: Dict = {
   mode_experimental_warn:
     "This mode is experimental. Mirror may delete files; two-way does not fully resolve conflicts yet. Prefer «Update A → B» for important data.",
   unsupported_actions_block:
-    "The plan still has unsupported selected actions (conflict / keep_both / rename). Deselect them or change sync mode.",
+    "The plan still has unresolved conflicts (or unsupported rename actions). Choose Prefer A/B, Keep both, or Skip before running.",
   experimental_profile_banner:
-    "This profile uses an experimental mode (Mirror or Two-way). Review the plan carefully before running.",
+    "This profile uses an experimental mode (Mirror or Two-way). Review the plan and resolve conflicts before running.",
+  resolve_prefer_a: "Prefer A",
+  resolve_prefer_b: "Prefer B",
+  resolve_keep_both: "Keep both",
+  resolve_skip: "Skip",
+  conflict_needs_resolve: "Conflict needs resolution",
   conflict_ask: "Ask every time",
   conflict_prefer_a: "Prefer A",
   conflict_prefer_b: "Prefer B",
