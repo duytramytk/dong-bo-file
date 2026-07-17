@@ -29,14 +29,14 @@ use tauri::Emitter;
 /// Buffer copy (06-Sync §6).
 const BUFFER_SIZE: usize = 1 << 20;
 
-struct ExecResult {
-    bytes: u64,
-    backup_path: Option<String>,
-    dest_hash: Option<String>,
+pub(crate) struct ExecResult {
+    pub(crate) bytes: u64,
+    pub(crate) backup_path: Option<String>,
+    pub(crate) dest_hash: Option<String>,
     /// Chỉ Some khi action thực sự thay đổi đích (tạo/ghi đè/xóa). Rollback
     /// dựa vào đây; để None cho các action không đụng đến đích (Skip/noop)
     /// nhằm tránh xóa nhầm dữ liệu người dùng khi khôi phục (07-Safety §5).
-    destination_path: Option<String>,
+    pub(crate) destination_path: Option<String>,
 }
 
 impl ExecResult {
@@ -53,7 +53,7 @@ impl ExecResult {
 /// Điểm an toàn (safe point) trong lúc ghi, dùng để persist trạng thái phục vụ
 /// khôi phục sau sự cố (07-Safety §5). Callback được gọi *trước* thao tác nguy
 /// hiểm kế tiếp để DB luôn biết temp/backup đang tồn tại nếu app crash.
-enum SafePoint<'a> {
+pub(crate) enum SafePoint<'a> {
     /// Temp đã được tạo cạnh đích, trước khi copy/rename. Lưu lại để dọn temp
     /// mồ côi nếu crash giữa chừng.
     TempCreated { dest: &'a Path, temp: &'a Path },
@@ -537,7 +537,7 @@ fn prune_backup_dir(dir: &Path, now_ms: i64) {
 }
 
 /// Thực thi một mục plan thành một action thực tế.
-fn execute_action(
+pub(crate) fn execute_action(
     item: &PlanItem,
     folder_a: &str,
     folder_b: &str,

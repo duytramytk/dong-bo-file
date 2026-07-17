@@ -2,6 +2,7 @@ mod app_state;
 mod commands;
 mod database;
 mod domain;
+mod e2e_smoke;
 mod engine;
 mod planner;
 mod platform;

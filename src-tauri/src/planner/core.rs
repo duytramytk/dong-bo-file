@@ -27,13 +27,13 @@ pub const BATCH_SIZE: usize = 1000;
 const MODIFIED_TOLERANCE_NS: i64 = 2_000_000_000;
 
 /// Quyết định cho một cặp entry.
-struct Decision {
-    action: ActionKind,
-    reason: &'static str,
-    risk: &'static str,
-    source_side: Option<ScanSide>,
-    destination_side: Option<ScanSide>,
-    hashes: Option<(String, String)>,
+pub(crate) struct Decision {
+    pub(crate) action: ActionKind,
+    pub(crate) reason: &'static str,
+    pub(crate) risk: &'static str,
+    pub(crate) source_side: Option<ScanSide>,
+    pub(crate) destination_side: Option<ScanSide>,
+    pub(crate) hashes: Option<(String, String)>,
 }
 
 fn skip(reason: &'static str) -> Decision {
@@ -233,7 +233,7 @@ fn hash_file(path: &Path, cancel: &AtomicBool) -> Result<String, AppError> {
 }
 
 /// Quyết định cho một cặp entry, tính hash có điều kiện (05-Scanning §7).
-fn decide_pair(
+pub(crate) fn decide_pair(
     a: Option<&ScanEntry>,
     b: Option<&ScanEntry>,
     mode: SyncMode,

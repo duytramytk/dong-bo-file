@@ -2,6 +2,9 @@
 /dist
 node_modules
 
+# Local smoke E2E folders
+.smoke/
+
 # Rust / Tauri
 src-tauri/target
 src-tauri/gen
